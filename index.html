@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Суфлёр</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#0f172a; color:#fff; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; overflow:hidden; }
+  .screen { position:fixed; inset:0; padding:16px; padding-top:max(16px, env(safe-area-inset-top)); display:none; flex-direction:column; gap:10px; overflow-y:auto; background:#0f172a; z-index:2; }
+  h1 { font-size:20px; margin:0 0 4px; } h1 span { color:#fb923c; }
+  #ver { font-size:11px; color:#64748b; }
+  textarea { flex:1; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:12px; padding:12px; font-size:16px; resize:none; min-height:140px; }
+  .row { display:flex; gap:8px; }
+  button { flex:1; border:0; border-radius:12px; padding:14px 8px; font-size:15px; font-weight:700; background:#334155; color:#fff; }
+  button.primary { background:linear-gradient(90deg,#fb923c,#ea580c); }
+  button.ghost { background:transparent; border:1px solid #334155; }
+  .hint { font-size:12px; color:#94a3b8; line-height:1.5; }
+  .fxrow { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #1e293b; }
+  .fxrow label { flex:0 0 130px; font-size:14px; font-weight:600; }
+  .fxrow output { flex:0 0 44px; text-align:right; font-size:13px; color:#fb923c; font-weight:700; }
+  input[type=range] { flex:1; accent-color:#fb923c; height:28px; }
+  .sw { display:flex; gap:10px; flex-wrap:wrap; padding:10px 0; }
+  .sw div { width:44px; height:44px; border-radius:50%; border:3px solid #334155; }
+  .sw div.on { border-color:#fb923c; box-shadow:0 0 0 2px #0f172a, 0 0 0 4px #fb923c; }
+  .sw div.off { position:relative; }
+  .sw div.off:after { content:'✕'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; background:rgba(15,23,42,.55); border-radius:50%; }
+  #cam { position:fixed; inset:0; background:#000; display:none; z-index:1; }
+  #v { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; }
+  #view { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #preview { flex:1; width:100%; min-height:0; border-radius:18px; background:#000; border:1px solid #334155; touch-action:none; }
+  #cmp { font-size:11px; color:#64748b; text-align:center; padding:4px 0; }
+  .fxcard { background:#1e293b; border-radius:14px; padding:4px 12px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { flex:0 0 auto; padding:9px 14px; border-radius:999px; background:#334155; font-size:13px; font-weight:700; border:0; color:#fff; }
+  .chip.on { background:linear-gradient(90deg,#fb923c,#ea580c); }
+  #lines { position:absolute; left:0; right:0; bottom:18%; text-align:center; padding:0 14px;
+           text-shadow:0 2px 8px rgba(0,0,0,.95), 0 0 2px rgba(0,0,0,1); pointer-events:none; z-index:2; }
+  .ln { font-size:26px; line-height:1.35; font-weight:800; color:#fff; opacity:.35; transition:opacity .25s; }
+  .ln.cur { opacity:1; }
+  .ln.past { opacity:0; height:0; overflow:hidden; }
+  #ctl { position:absolute; bottom:0; left:0; right:0; padding:10px 10px max(10px, env(safe-area-inset-bottom));
+         display:flex; gap:6px; flex-wrap:wrap; background:linear-gradient(transparent,rgba(0,0,0,.75)); z-index:3; }
+  #ctl button { flex:1; min-width:64px; padding:12px 4px; font-size:13px; background:rgba(51,65,85,.85); }
+  #rec { background:#dc2626 !important; }
+  #rec.on { background:#fff !important; color:#dc2626; }
+  #topbar { position:absolute; top:0; left:0; right:0; padding:max(8px, env(safe-area-inset-top)) 10px 8px; display:flex; gap:6px;
+            background:linear-gradient(rgba(0,0,0,.6),transparent); z-index:3; }
+  #topbar button { flex:0; padding:8px 14px; font-size:13px; }
+  #fxbadge { position:absolute; top:calc(max(8px, env(safe-area-inset-top)) + 48px); right:10px; z-index:3;
+             background:rgba(251,146,60,.9); border-radius:10px; padding:6px 10px; font-size:12px; font-weight:700; display:none; }
+  #lmstatus { position:fixed; top:50%; left:0; right:0; text-align:center; z-index:9; font-size:14px; color:#e2e8f0;
+              background:rgba(0,0,0,.7); padding:10px; display:none; border-radius:12px; margin:0 30px; }
+  #done { position:fixed; inset:0; background:rgba(3,7,18,.94); display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; z-index:3; }
+  video#playback { width:70%; border-radius:14px; background:#000; }
+  #shareRow { display:flex; gap:10px; width:100%; max-width:360px; }
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<div id="lmstatus">загружаю модель лица…</div>
+<div class="screen" id="editor" style="display:flex">
+  <h1>🎬 <span>Суфлёр</span> · v1.6</h1>
+  <div id="ver">v1.6</div>
+  <textarea id="script" placeholder="Вставь сюда текст скрипта…"></textarea>
+  <div class="row">
+    <button class="ghost" id="load">📥 От агента</button>
+    <button class="ghost" id="masks">🎭 Маски</button>
+    <button class="primary" id="start">▶️ Съёмка</button>
+  </div>
+  <div class="hint">Совет: держи телефон на уровне глаз, текст внизу. Маски (кожа, цвет глаз) применяются и на запись. Модель лица (3 МБ) качается один раз за сессию — нужен интернет.</div>
+</div>
+
+<div class="screen" id="maskpanel">
+  <h1>🎭 <span>Маски</span></h1>
+  <canvas id="preview"></canvas>
+  <div id="cmp">👆 держи картинку — увидишь оригинал</div>
+  <div class="chips">
+    <button class="chip" id="p_nat">🌿 Натурально</button>
+    <button class="chip" id="p_stud">💡 Студия</button>
+    <button class="chip" id="p_tv">🎥 ТВ</button>
+  </div>
+  <div class="fxcard">
+    <div class="fxrow"><label>✨ Кожа</label><input type="range" id="f_skin" min="0" max="100" value="0"><output id="o_skin">0</output></div>
+    <div class="fxrow"><label>🦷 Зубы</label><input type="range" id="f_teeth" min="0" max="100" value="0"><output id="o_teeth">0</output></div>
+    <div class="fxrow"><label>☀️ Яркость</label><input type="range" id="f_bright" min="0" max="30" value="0"><output id="o_bright">0</output></div>
+    <div class="fxrow"><label>👁 Сила глаз</label><input type="range" id="f_eyeI" min="20" max="100" value="60"><output id="o_eyeI">60</output></div>
+    <div class="hint" style="padding:8px 0 2px">Цвет глаз:</div>
+    <div class="sw" id="eyesw">
+    <div data-c="off" class="off" title="выкл"></div>
+    <div data-c="#5b8fb5" style="background:#5b8fb5" title="серый"></div>
+    <div data-c="#3fa9f5" style="background:#3fa9f5" title="голубой"></div>
+    <div data-c="#43b76a" style="background:#43b76a" title="зелёный"></div>
+    <div data-c="#7a4f2b" style="background:#7a4f2b" title="ореховый"></div>
+    <div data-c="#2b3a67" style="background:#2b3a67" title="тёмно-синий"></div>
+  </div>
+  </div>
+  <div class="row">
+    <button class="ghost" id="fxoff">✕ Всё выключить</button>
+    <button class="primary" id="fxdone">✔ Готово</button>
+  </div>
+</div>
+
+<div id="cam">
+  <canvas id="view"></canvas>
+  <div id="lines"></div>
+  <div id="fxbadge">🎭</div>
+  <div id="topbar">
+    <button class="ghost" id="exit">✕ Выйти</button>
+    <button class="ghost" id="mirror">↔ Зеркало</button>
+    <button class="ghost" id="fxquick">🎭</button>
+    <button class="ghost" id="flash">☀</button>
+  </div>
+  <div id="ctl">
+    <button id="rec">● ЗАПИСЬ</button>
+    <button id="pp">⏯</button>
+    <button id="slower">🐢−</button>
+    <button id="faster">🐇+</button>
+    <button id="fontminus">А−</button>
+    <button id="fontplus">А+</button>
+    <button id="restart">↻</button>
+  </div>
+</div>
+
+<div id="done">
+  <h2>✅ Готово</h2>
+  <video id="playback" controls playsinline></video>
+  <div id="shareRow">
+    <button class="primary" id="save">⬇️ Скачать / Поделиться</button>
+    <button class="ghost" id="again">↻ Ещё дубль</button>
+  </div>
+  <div class="hint">Файл можно скинуть агенту прямо в Telegram кнопкой «Поделиться».</div>
+</div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let wpm=130, fontSize=26, paused=false, cur=0, lines=[], timer=null, mirror=false, facing='user';
+let stream=null, rec=null, chunks=[], canvas=null, cctx=null, drawTimer=null, rafId=null;
+let LM=null, lmLoading=false, landmarks=null, lastVideoTime=-1;
+
+/* ---------- masks state ---------- */
+const fx = Object.assign({skin:0, bright:0, eyeColor:'off', eyeI:60, teeth:0}, JSON.parse(localStorage.getItem('sufler_fx')||'{}'));
+function fxActive(){ return fx.skin>0 || fx.bright>0 || fx.teeth>0 || (fx.eyeColor && fx.eyeColor!=='off'); }
+function saveFx(){ localStorage.setItem('sufler_fx', JSON.stringify(fx)); }
+function hex2rgba(h,a){ const n=parseInt(h.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+
+async function ensureLM(){
+  if(LM || lmLoading) return;
+  lmLoading=true; $('lmstatus').style.display='block';
+  try{
+    const {FilesetResolver, FaceLandmarker} = await import('./mp/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks('./mp/wasm');
+    LM = await FaceLandmarker.createFromOptions(files, {
+      baseOptions:{modelAssetPath:'./mp/face_landmarker.task', delegate:'CPU'},
+      runningMode:'VIDEO', numFaces:1});
+  }catch(e){ alert('Модель лица не загрузилась: '+e.message); }
+  lmLoading=false; $('lmstatus').style.display='none';
+}
+
+/* convex hull (monotone chain) for face region */
+function hull(pts){
+  const p=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[], up=[];
+  for(const q of p){ while(lo.length>1&&cross(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
+  for(let i=p.length-1;i>=0;i--){ const q=p[i]; while(up.length>1&&cross(up[up.length-2],up[up.length-1],q)<=0) up.pop(); up.push(q); }
+  return lo.slice(0,-1).concat(up.slice(0,-1));
+}
+
+/* map landmark (normalized in video frame) into output rect */
+function mapCrop(vid, W, H, sx, sy, sw, sh, px, py){
+  return [ (px*vid.videoWidth - sx)*(W/sw), (py*vid.videoHeight - sy)*(H/sh) ];
+}
+
+/* draw video frame + effects into ctx (W×H) */
+const blurC = document.createElement('canvas'), blurX = blurC.getContext('2d');
+function drawFrame(ctx, vid, W, H, withFx){
+  if(!vid.videoWidth) return;
+  const vr=vid.videoWidth/vid.videoHeight, cr=W/H;
+  let sx,sy,sw,sh;
+  if(vr>cr){ sh=vid.videoHeight; sw=sh*cr; sx=(vid.videoWidth-sw)/2; sy=0; }
+  else{ sw=vid.videoWidth; sh=sw/cr; sx=0; sy=(vid.videoHeight-sh)/2; }
+  ctx.save();
+  if(mirror){ ctx.translate(W,0); ctx.scale(-1,1); }
+  const bf = withFx && fx.bright>0 ? `brightness(${(1+fx.bright/200).toFixed(3)})` : 'none';
+  try{ ctx.filter=bf; }catch(e){}
+  ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, W, H);
+  ctx.filter='none';
+  if(withFx && fx.skin>0 && landmarks && landmarks.length===478){
+    if(blurC.width!==W||blurC.height!==H){ blurC.width=W; blurC.height=H; }
+    blurX.clearRect(0,0,W,H);
+    blurX.save();
+    if(mirror){ blurX.translate(W,0); blurX.scale(-1,1); }
+    blurX.filter=`blur(${Math.max(3,Math.round(W/120))}px) brightness(1.04)`;
+    blurX.drawImage(vid, sx, sy, sw, sh, 0, 0, W, H);
+    blurX.restore();
+    const P = landmarks.map(p=>mapCrop(vid,W,H,sx,sy,sw,sh,p.x,p.y));
+    const h = hull(P);
+    let cx=0, cy=0; h.forEach(q=>{cx+=q[0];cy+=q[1];}); cx/=h.length; cy/=h.length;
+    const hp = new Path2D();
+    h.forEach((q,i)=>{ const ex=cx+(q[0]-cx)*1.04, ey=cy+(q[1]-cy)*1.04; i?hp.lineTo(ex,ey):hp.moveTo(ex,ey); });
+    hp.closePath();
+    ctx.save(); ctx.clip(hp); ctx.globalAlpha=Math.min(0.75, fx.skin/100);
+    ctx.drawImage(blurC,0,0); ctx.restore();
+  }
+  if(withFx && fx.eyeColor && fx.eyeColor!=='off' && landmarks && landmarks.length===478){
+    [[468,469,473],[473,474,478]].forEach(([ci,ri0,ri1])=>{
+      const c=mapCrop(vid,W,H,sx,sy,sw,sh,landmarks[ci].x,landmarks[ci].y);
+      let r=0; for(let i=ri0;i<ri1;i++){ const q=mapCrop(vid,W,H,sx,sy,sw,sh,landmarks[i].x,landmarks[i].y); r=Math.max(r,Math.hypot(q[0]-c[0],q[1]-c[1])); }
+      if(r<2) return;
+      const a=Math.min(0.9, fx.eyeI/100);
+      const g=ctx.createRadialGradient(c[0],c[1],r*0.25,c[0],c[1],r*1.05);
+      g.addColorStop(0,hex2rgba(fx.eyeColor,a));
+      g.addColorStop(0.8,hex2rgba(fx.eyeColor,a*0.55));
+      g.addColorStop(1,hex2rgba(fx.eyeColor,0));
+      ctx.globalCompositeOperation='color';
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c[0],c[1],r*1.1,0,7); ctx.fill();
+      ctx.globalCompositeOperation='source-over';
+      ctx.strokeStyle=`rgba(20,25,35,${a*0.35})`; ctx.lineWidth=Math.max(1,r*0.09);
+      ctx.beginPath(); ctx.arc(c[0],c[1],r*0.92,0,7); ctx.stroke();
+    });
+  }
+  ctx.restore();
+  /* teeth whitening: pixel-pass over inner-mouth polygon (outside transforms — getImageData is transform-agnostic) */
+  if(withFx && fx.teeth>0 && landmarks && landmarks.length===478){
+    const inner=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+    const P=inner.map(i=>{ const q=mapCrop(vid,W,H,sx,sy,sw,sh,landmarks[i].x,landmarks[i].y); return mirror?[W-q[0],q[1]]:q; });
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    P.forEach(q=>{ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); });
+    x0=Math.max(0,Math.floor(x0)); y0=Math.max(0,Math.floor(y0));
+    x1=Math.min(W-1,Math.ceil(x1)); y1=Math.min(H-1,Math.ceil(y1));
+    const w=x1-x0+1, h=y1-y0+1;
+    if(w>3 && h>3){
+      const imgD=ctx.getImageData(x0,y0,w,h), d=imgD.data;
+      const inPoly=(px,py)=>{ let c=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const a=P[i],b=P[j];
+        if((a[1]>py)!==(b[1]>py) && px < (b[0]-a[0])*(py-a[1])/(b[1]-a[1])+a[0]) c=!c; } return c; };
+      const t=fx.teeth/100;
+      for(let py=0;py<h;py++) for(let px=0;px<w;px++){
+        if(!inPoly(x0+px,y0+py)) continue;
+        const o=(py*w+px)*4, r=d[o], g=d[o+1], b=d[o+2];
+        const L=(r+g+b)/765, mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+        const sat=mx>0?(mx-mn)/mx:0;
+        if(L>0.18 && L<0.98 && sat<0.45){
+          const f=t*(1-sat*1.8>0?1-sat*1.8:0)*0.85;
+          d[o]  =r+(255-r)*f;
+          d[o+1]=g+(255-g)*f*1.02;
+          d[o+2]=b+(255-b)*f;
+        }
+      }
+      ctx.putImageData(imgD,x0,y0);
+    }
+  }
+}
+
+/* ---------- prompter ---------- */
+function splitLines(text){
+  const s=text.replace(/\s+/g,' ').trim(); const words=s.split(' ');
+  const out=[]; let buf=[];
+  for(const w of words){ buf.push(w); if(buf.length>=8){ out.push(buf.join(' ')); buf=[]; } }
+  if(buf.length) out.push(buf.join(' '));
+  return out.length?out:[''];
+}
+function renderLines(){
+  const box=$('lines'); box.innerHTML='';
+  lines.forEach((t,i)=>{ const d=document.createElement('div');
+    d.className='ln'+(i===cur?' cur':(i<cur?' past':'')); d.textContent=t; d.style.fontSize=fontSize+'px';
+    box.appendChild(d); });
+  const curEl=box.querySelector('.cur');
+  if(curEl) curEl.scrollIntoView({block:'center',behavior:'smooth'});
+}
+function startPrompter(){
+  if(timer){ clearTimeout(timer); timer=null; }
+  cur=0; renderLines();
+  const step=()=>{
+    if(paused){ timer=setTimeout(step,300); return; }
+    if(cur>=lines.length-1){ renderLines(); timer=null; return; }
+    const d=Math.max(1200,(lines[cur]?.split(' ').length||8)*60000/wpm);
+    cur++; renderLines();
+    timer=setTimeout(step,d);
+  };
+  timer=setTimeout(step, Math.max(1200,(lines[0]?.split(' ').length||8)*60000/wpm));
+}
+
+/* ---------- camera ---------- */
+async function startCam(){
+  try{
+    if(stream) stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}, audio:true});
+    $('v').srcObject=stream;
+    await $('v').play().catch(()=>{});
+    startViewLoop();
+    if(fxActive() && !LM) ensureLM();
+    updateBadge();
+  }catch(e){
+    alert('Нет доступа к камере/микрофону: '+e.message+'\nОткрой приложение через Safari/Chrome и разреши камеру.');
+  }
+}
+function startViewLoop(){
+  const v=$('v');
+  const loop=()=>{
+    if($('cam').style.display!=='block' && $('maskpanel').style.display!=='flex'){ rafId=null; return; }
+    if(LM && v.readyState>=2 && v.currentTime!==lastVideoTime){
+      lastVideoTime=v.currentTime;
+      try{ const res=LM.detectForVideo(v, performance.now()); landmarks=(res.faceLandmarks&&res.faceLandmarks[0])||null; }catch(e){}
+    }
+    const inPanel = $('maskpanel').style.display==='flex';
+    const cv = inPanel ? $('preview') : $('view');
+    if(cv.width!==720){ cv.width=720; cv.height=Math.round(720*(cv.clientHeight||320)/(cv.clientWidth||240))||960; }
+    drawFrame(cv.getContext('2d'), v, cv.width, cv.height, !window.__compare);
+    rafId=requestAnimationFrame(loop);
+  };
+  if(!rafId) rafId=requestAnimationFrame(loop);
+}
+async function startPreview(){
+  try{
+    if(!stream){
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}, audio:true});
+      $('v').srcObject=stream;
+      await $('v').play().catch(()=>{});
+    }
+    startViewLoop();
+    ensureLM().catch(()=>{});
+  }catch(e){ alert('Камера недоступна: '+e.message); }
+}
+['pointerdown','touchstart'].forEach(ev=>$('preview').addEventListener(ev, e=>{ window.__compare=true; e.preventDefault(); }, {passive:false}));
+['pointerup','pointerleave','touchend','touchcancel'].forEach(ev=>$('preview').addEventListener(ev, ()=>{ window.__compare=false; }));
+function stopViewLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=null; } }
+function updateBadge(){
+  const b=$('fxbadge'); const on=fxActive();
+  b.style.display=on?'block':'none';
+  if(on){
+    const parts=[]; if(fx.skin>0) parts.push('кожа'); if(fx.teeth>0) parts.push('зубы'); if(fx.eyeColor&&fx.eyeColor!=='off') parts.push('глаза'); if(fx.bright>0) parts.push('☀');
+    b.textContent='🎭 '+parts.join(' + ');
+  }
+}
+
+/* ---------- recording ---------- */
+function startRecording(){
+  canvas=document.createElement('canvas'); canvas.width=720; canvas.height=1280;
+  cctx=canvas.getContext('2d');
+  const v=$('v');
+  drawTimer=setInterval(()=>{
+    if(!cctx) return;
+    drawFrame(cctx, v, 720, 1280, true);
+    const fs=Math.round(fontSize*720/380);
+    cctx.save();
+    cctx.font='800 '+fs+'px -apple-system,Segoe UI,Roboto,Arial';
+    cctx.textAlign='center';
+    cctx.shadowColor='rgba(0,0,0,1)'; cctx.shadowBlur=10;
+    const show=[]; for(let i=Math.max(0,cur-1);i<=Math.min(lines.length-1,cur+1);i++) show.push(i);
+    let y=1280*0.80;
+    show.forEach(i=>{
+      cctx.fillStyle = i===cur ? '#fff' : 'rgba(255,255,255,.4)';
+      cctx.fillText(lines[i], 360, y); y+=fs*1.35;
+    });
+    cctx.restore();
+  }, 33);
+  if(!window.MediaRecorder){ alert('Браузер не поддерживает запись — обнови iOS/Chrome.'); return; }
+  let mime='video/mp4'; if(!MediaRecorder.isTypeSupported('video/mp4')) mime='video/webm';
+  const cstream=canvas.captureStream(30);
+  ((stream&&stream.getAudioTracks())||[]).forEach(t=>cstream.addTrack(t));
+  rec=new MediaRecorder(cstream,{mimeType:mime, videoBitsPerSecond:4000000});
+  chunks=[];
+  rec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  rec.onstop=()=>{
+    clearInterval(drawTimer); drawTimer=null;
+    const blob=new Blob(chunks,{type:mime});
+    const url=URL.createObjectURL(blob);
+    $('playback').src=url;
+    $('save').onclick=()=>{
+      const a=document.createElement('a'); a.href=url;
+      a.download='sufler.'+(mime==='video/mp4'?'mp4':'webm');
+      const f=new File([blob],'sufler.'+(mime==='video/mp4'?'mp4':'webm'),{type:mime});
+      if(navigator.share && navigator.canShare && navigator.canShare({files:[f]})){
+        navigator.share({files:[f], title:'Суфлёр'}).catch(()=>{});
+      } else a.click();
+    };
+    $('done').style.display='flex';
+  };
+  rec.start(300);
+  $('rec').classList.add('on'); $('rec').textContent='■ СТОП';
+}
+function stopRecording(){ if(rec&&rec.state!=='inactive') rec.stop(); $('rec').classList.remove('on'); $('rec').textContent='● ЗАПИСЬ'; }
+
+/* ---------- UI ---------- */
+$('start').onclick=()=>{
+  const t=$('script').value.trim();
+  if(!t){ alert('Сначала вставь текст скрипта'); return; }
+  localStorage.setItem('sufler_script', t);
+  lines=splitLines(t);
+  document.querySelectorAll('.screen').forEach(s=>s.style.display='none');
+  $('cam').style.display='block'; $('done').style.display='none';
+  startCam(); startPrompter();
+};
+$('load').onclick=async()=>{
+  try{
+    const r=await fetch('script.txt',{cache:'no-store'});
+    if(!r.ok) throw new Error('script.txt недоступен');
+    $('script').value=await r.text();
+  }catch(e){ alert('Не удалось загрузить: '+e.message); }
+};
+$('script').value=localStorage.getItem('sufler_script')||'';
+
+/* masks panel */
+$('masks').onclick=()=>{ $('editor').style.display='none'; $('maskpanel').style.display='flex'; syncFxUI(); startPreview(); };
+$('fxquick').onclick=()=>{ $('cam').style.display='none'; $('maskpanel').style.display='flex'; syncFxUI(); startPreview(); };
+$('fxdone').onclick=()=>{ saveFx(); $('maskpanel').style.display='none';
+  if($('cam').style.display==='block'){
+    if(fxActive() && !LM) ensureLM();
+    updateBadge();
+  } else {
+    $('editor').style.display='flex';
+    stopViewLoop();
+    if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; landmarks=null; }
+  }
+};
+$('p_nat').onclick=()=>{ fx.skin=35; fx.teeth=30; fx.bright=5; fx.eyeColor='off'; syncFxUI(); };
+$('p_stud').onclick=()=>{ fx.skin=60; fx.teeth=60; fx.bright=12; fx.eyeColor='off'; syncFxUI(); };
+$('p_tv').onclick=()=>{ fx.skin=75; fx.teeth=85; fx.bright=16; if(fx.eyeColor==='off') fx.eyeColor='#3fa9f5'; syncFxUI(); };
+$('fxoff').onclick=()=>{ fx.skin=0; fx.teeth=0; fx.bright=0; fx.eyeColor='off'; syncFxUI(); saveFx(); };
+function syncFxUI(){
+  $('f_skin').value=fx.skin; $('o_skin').textContent=fx.skin;
+  $('f_teeth').value=fx.teeth; $('o_teeth').textContent=fx.teeth;
+  $('f_bright').value=fx.bright; $('o_bright').textContent=fx.bright;
+  $('f_eyeI').value=fx.eyeI; $('o_eyeI').textContent=fx.eyeI;
+  [...$('eyesw').children].forEach(d=>d.classList.toggle('on', d.dataset.c===fx.eyeColor));
+}
+$('f_skin').oninput=e=>{ fx.skin=+e.target.value; $('o_skin').textContent=fx.skin; };
+$('f_teeth').oninput=e=>{ fx.teeth=+e.target.value; $('o_teeth').textContent=fx.teeth; };
+$('f_bright').oninput=e=>{ fx.bright=+e.target.value; $('o_bright').textContent=fx.bright; };
+$('f_eyeI').oninput=e=>{ fx.eyeI=+e.target.value; $('o_eyeI').textContent=fx.eyeI; };
+[...$('eyesw').children].forEach(d=>d.onclick=()=>{ fx.eyeColor=d.dataset.c; syncFxUI(); });
+
+/* cam controls */
+$('exit').onclick=()=>{ stopRecording(); stopViewLoop(); if(timer){clearTimeout(timer);timer=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());} stream=null; landmarks=null;
+  $('cam').style.display='none'; $('editor').style.display='flex'; };
+$('fxquick') && 0; /* moved up */
+$('pp').onclick=()=>{ paused=!paused; $('pp').textContent=paused?'▶':'⏯'; };
+$('slower').onclick=()=>{ wpm=Math.max(70,wpm-15); };
+$('faster').onclick=()=>{ wpm=Math.min(220,wpm+15); };
+$('fontminus').onclick=()=>{ fontSize=Math.max(16,fontSize-2); renderLines(); };
+$('fontplus').onclick=()=>{ fontSize=Math.min(44,fontSize+2); renderLines(); };
+$('restart').onclick=()=>{ cur=0; renderLines(); startPrompter(); };
+$('mirror').onclick=()=>{ mirror=!mirror; };
+$('flash').onclick=async()=>{
+  try{
+    const track=stream&&stream.getVideoTracks()[0];
+    const caps=track&&track.getCapabilities&&track.getCapabilities();
+    if(caps&&'torch' in caps){
+      const cur=(await track.getConstraints()).advanced||[];
+      track.applyConstraints({advanced:[{torch:!(cur[0]&&cur[0].torch)}]}).catch(()=>{});
+    } else alert('Фонарь не поддерживается этим телефоном.');
+  }catch(e){ alert('Фонарь не поддерживается.'); }
+};
+$('rec').onclick=()=>{ if(rec&&rec.state==='recording') stopRecording(); else startRecording(); };
+$('again').onclick=()=>{ $('done').style.display='none'; cur=0; renderLines(); startPrompter(); };
+if(window.Telegram&&Telegram.WebApp){ try{ Telegram.WebApp.ready(); Telegram.WebApp.expand(); }catch(e){} }
+syncFxUI();
+</script>
+</body>
+</html>
