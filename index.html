@@ -65,8 +65,8 @@
 <video id="v" autoplay playsinline muted></video>
 <div id="lmstatus">загружаю модель лица…</div>
 <div class="screen" id="editor" style="display:flex">
-  <h1>🎬 <span>Суфлёр</span> · v1.7</h1>
-  <div id="ver">v1.7 · GPU-маски</div>
+  <h1>🎬 <span>Суфлёр</span> · v1.8</h1>
+  <div id="ver">v1.8 · макияж</div>
   <textarea id="script" placeholder="Вставь сюда текст скрипта…"></textarea>
   <div class="row">
     <button class="ghost" id="load">📥 От агента</button>
@@ -84,12 +84,15 @@
     <button class="chip" id="p_nat">🌿 Натурально</button>
     <button class="chip" id="p_stud">💡 Студия</button>
     <button class="chip" id="p_tv">🎥 ТВ</button>
+    <button class="chip" id="p_kiss">💋 Поцелуй</button>
+    <button class="chip" id="p_nude">🌸 Нежность</button>
   </div>
   <div class="fxcard">
     <div class="fxrow"><label>✨ Кожа</label><input type="range" id="f_skin" min="0" max="100" value="0"><output id="o_skin">0</output></div>
     <div class="fxrow"><label>🦷 Зубы</label><input type="range" id="f_teeth" min="0" max="100" value="0"><output id="o_teeth">0</output></div>
     <div class="fxrow"><label>☀️ Яркость</label><input type="range" id="f_bright" min="0" max="30" value="0"><output id="o_bright">0</output></div>
     <div class="fxrow"><label>👁 Сила глаз</label><input type="range" id="f_eyeI" min="20" max="100" value="60"><output id="o_eyeI">60</output></div>
+    <div class="fxrow"><label>💋 Сила губ</label><input type="range" id="f_lipI" min="20" max="100" value="70"><output id="o_lipI">70</output></div>
     <div class="hint" style="padding:8px 0 2px">Цвет глаз:</div>
     <div class="sw" id="eyesw">
     <div data-c="off" class="off" title="выкл"></div>
@@ -98,6 +101,15 @@
     <div data-c="#43b76a" style="background:#43b76a" title="зелёный"></div>
     <div data-c="#7a4f2b" style="background:#7a4f2b" title="ореховый"></div>
     <div data-c="#2b3a67" style="background:#2b3a67" title="тёмно-синий"></div>
+  </div>
+    <div class="hint" style="padding:8px 0 2px">Тон губ:</div>
+    <div class="sw" id="lipsw">
+    <div data-c="off" class="off" title="выкл"></div>
+    <div data-c="#b3284a" style="background:#b3284a" title="красный"></div>
+    <div data-c="#d94f6b" style="background:#d94f6b" title="коралловый"></div>
+    <div data-c="#c47a6e" style="background:#c47a6e" title="нюд"></div>
+    <div data-c="#8e2f4f" style="background:#8e2f4f" title="ягодный"></div>
+    <div data-c="#a54d7d" style="background:#a54d7d" title="фуксия"></div>
   </div>
   </div>
   <div class="row">
@@ -145,8 +157,8 @@ let stream=null, rec=null, chunks=[], canvas=null, cctx=null, drawTimer=null, ra
 let LM=null, lmLoading=false, landmarks=null, lastVideoTime=-1;
 
 /* ---------- masks state ---------- */
-const fx = Object.assign({skin:0, bright:0, eyeColor:'off', eyeI:60, teeth:0}, JSON.parse(localStorage.getItem('sufler_fx')||'{}'));
-function fxActive(){ return fx.skin>0 || fx.bright>0 || fx.teeth>0 || (fx.eyeColor && fx.eyeColor!=='off'); }
+const fx = Object.assign({skin:0, bright:0, eyeColor:'off', eyeI:60, teeth:0, lipColor:'off', lipI:70}, JSON.parse(localStorage.getItem('sufler_fx')||'{}'));
+function fxActive(){ return fx.skin>0 || fx.bright>0 || fx.teeth>0 || (fx.eyeColor && fx.eyeColor!=='off') || (fx.lipColor && fx.lipColor!=='off'); }
 function saveFx(){ localStorage.setItem('sufler_fx', JSON.stringify(fx)); }
 function hex2rgba(h,a){ const n=parseInt(h.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
 
@@ -354,7 +366,7 @@ function updateBadge(){
   const b=$('fxbadge'); const on=fxActive();
   b.style.display=on?'block':'none';
   if(on){
-    const parts=[]; if(fx.skin>0) parts.push('кожа'); if(fx.teeth>0) parts.push('зубы'); if(fx.eyeColor&&fx.eyeColor!=='off') parts.push('глаза'); if(fx.bright>0) parts.push('☀');
+    const parts=[]; if(fx.skin>0) parts.push('кожа'); if(fx.teeth>0) parts.push('зубы'); if(fx.eyeColor&&fx.eyeColor!=='off') parts.push('глаза'); if(fx.lipColor&&fx.lipColor!=='off') parts.push('губы'); if(fx.bright>0) parts.push('☀');
     b.textContent='🎭 '+parts.join(' + ');
   }
 }
@@ -439,22 +451,28 @@ $('fxdone').onclick=()=>{ saveFx(); $('maskpanel').style.display='none';
     if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; landmarks=null; }
   }
 };
-$('p_nat').onclick=()=>{ fx.skin=35; fx.teeth=30; fx.bright=5; fx.eyeColor='off'; syncFxUI(); };
-$('p_stud').onclick=()=>{ fx.skin=60; fx.teeth=60; fx.bright=12; fx.eyeColor='off'; syncFxUI(); };
-$('p_tv').onclick=()=>{ fx.skin=75; fx.teeth=85; fx.bright=16; if(fx.eyeColor==='off') fx.eyeColor='#3fa9f5'; syncFxUI(); };
-$('fxoff').onclick=()=>{ fx.skin=0; fx.teeth=0; fx.bright=0; fx.eyeColor='off'; syncFxUI(); saveFx(); };
+$('p_nat').onclick=()=>{ fx.skin=35; fx.teeth=30; fx.bright=5; fx.eyeColor='off'; fx.lipColor='off'; syncFxUI(); };
+$('p_stud').onclick=()=>{ fx.skin=60; fx.teeth=60; fx.bright=12; fx.eyeColor='off'; fx.lipColor='off'; syncFxUI(); };
+$('p_tv').onclick=()=>{ fx.skin=75; fx.teeth=85; fx.bright=16; if(fx.eyeColor==='off') fx.eyeColor='#3fa9f5'; if(fx.lipColor==='off') fx.lipColor='#8e2f4f'; syncFxUI(); };
+$('p_kiss').onclick=()=>{ fx.skin=45; fx.teeth=70; fx.bright=8; fx.eyeColor='off'; fx.lipColor='#b3284a'; fx.lipI=80; syncFxUI(); };
+$('p_nude').onclick=()=>{ fx.skin=40; fx.teeth=45; fx.bright=6; fx.eyeColor='off'; fx.lipColor='#c47a6e'; fx.lipI=55; syncFxUI(); };
+$('fxoff').onclick=()=>{ fx.skin=0; fx.teeth=0; fx.bright=0; fx.eyeColor='off'; fx.lipColor='off'; syncFxUI(); saveFx(); };
 function syncFxUI(){
   $('f_skin').value=fx.skin; $('o_skin').textContent=fx.skin;
   $('f_teeth').value=fx.teeth; $('o_teeth').textContent=fx.teeth;
   $('f_bright').value=fx.bright; $('o_bright').textContent=fx.bright;
   $('f_eyeI').value=fx.eyeI; $('o_eyeI').textContent=fx.eyeI;
+  $('f_lipI').value=fx.lipI; $('o_lipI').textContent=fx.lipI;
   [...$('eyesw').children].forEach(d=>d.classList.toggle('on', d.dataset.c===fx.eyeColor));
+  [...$('lipsw').children].forEach(d=>d.classList.toggle('on', d.dataset.c===fx.lipColor));
 }
 $('f_skin').oninput=e=>{ fx.skin=+e.target.value; $('o_skin').textContent=fx.skin; };
 $('f_teeth').oninput=e=>{ fx.teeth=+e.target.value; $('o_teeth').textContent=fx.teeth; };
 $('f_bright').oninput=e=>{ fx.bright=+e.target.value; $('o_bright').textContent=fx.bright; };
 $('f_eyeI').oninput=e=>{ fx.eyeI=+e.target.value; $('o_eyeI').textContent=fx.eyeI; };
+$('f_lipI').oninput=e=>{ fx.lipI=+e.target.value; $('o_lipI').textContent=fx.lipI; };
 [...$('eyesw').children].forEach(d=>d.onclick=()=>{ fx.eyeColor=d.dataset.c; syncFxUI(); });
+[...$('lipsw').children].forEach(d=>d.onclick=()=>{ fx.lipColor=d.dataset.c; syncFxUI(); });
 
 /* cam controls */
 $('exit').onclick=()=>{ stopRecording(); stopViewLoop(); if(timer){clearTimeout(timer);timer=null;}
