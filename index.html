@@ -65,8 +65,8 @@
 <video id="v" autoplay playsinline muted></video>
 <div id="lmstatus">загружаю модель лица…</div>
 <div class="screen" id="editor" style="display:flex">
-  <h1>🎬 <span>Суфлёр</span> · v1.6</h1>
-  <div id="ver">v1.6</div>
+  <h1>🎬 <span>Суфлёр</span> · v1.7</h1>
+  <div id="ver">v1.7 · GPU-маски</div>
   <textarea id="script" placeholder="Вставь сюда текст скрипта…"></textarea>
   <div class="row">
     <button class="ghost" id="load">📥 От агента</button>
@@ -150,6 +150,19 @@ function fxActive(){ return fx.skin>0 || fx.bright>0 || fx.teeth>0 || (fx.eyeCol
 function saveFx(){ localStorage.setItem('sufler_fx', JSON.stringify(fx)); }
 function hex2rgba(h,a){ const n=parseInt(h.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
 
+/* ---------- GPU-маски (WebGL2, v1.7) ---------- */
+let FX=null, fxLoadTried=false;
+async function ensureFX(){
+  if(fxLoadTried) return FX;
+  fxLoadTried=true;
+  try{
+    const m = await import('./fxgl.mjs');
+    if(m.FXGL.supported) FX = new m.FXGL();
+    else console.warn('WebGL2 нет — маски остаются на 2D-пути');
+  }catch(e){ console.warn('GPU-модуль не загрузился, остаёмся на 2D', e); }
+  return FX;
+}
+
 async function ensureLM(){
   if(LM || lmLoading) return;
   lmLoading=true; $('lmstatus').style.display='block';
@@ -186,6 +199,10 @@ function drawFrame(ctx, vid, W, H, withFx){
   let sx,sy,sw,sh;
   if(vr>cr){ sh=vid.videoHeight; sw=sh*cr; sx=(vid.videoWidth-sw)/2; sy=0; }
   else{ sw=vid.videoWidth; sh=sw/cr; sx=0; sy=(vid.videoHeight-sh)/2; }
+  /* GPU-путь: всё (кадр + кожа + зубы + глаза + яркость) рисует WebGL2 */
+  if(withFx && FX && fxActive()){
+    try{ if(FX.draw(ctx, vid, W, H, {vidW:vid.videoWidth, vidH:vid.videoHeight, sx, sy, sw, sh, fx, landmarks, mirror})) return; }catch(e){}
+  }
   ctx.save();
   if(mirror){ ctx.translate(W,0); ctx.scale(-1,1); }
   const bf = withFx && fx.bright>0 ? `brightness(${(1+fx.bright/200).toFixed(3)})` : 'none';
@@ -296,6 +313,7 @@ async function startCam(){
     await $('v').play().catch(()=>{});
     startViewLoop();
     if(fxActive() && !LM) ensureLM();
+    if(fxActive()) ensureFX();
     updateBadge();
   }catch(e){
     alert('Нет доступа к камере/микрофону: '+e.message+'\nОткрой приложение через Safari/Chrome и разреши камеру.');
@@ -325,6 +343,7 @@ async function startPreview(){
       await $('v').play().catch(()=>{});
     }
     startViewLoop();
+    ensureFX();
     ensureLM().catch(()=>{});
   }catch(e){ alert('Камера недоступна: '+e.message); }
 }
