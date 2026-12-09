@@ -82,6 +82,8 @@ uniform float uEven;       // выравнивание тона
 uniform float uBright;     // яркость 0..0.4
 uniform float uTeeth;      // отбеливание зубов
 uniform float uEyeWhite;   // отбеливание глаз
+uniform vec3  uLipColor;   // тон губ (макияж)
+uniform float uLipAmount;  // сила макияжа губ
 uniform vec3  uIrisColor;  // тон радужки
 uniform float uIrisAmount; // сила тона
 
@@ -141,8 +143,8 @@ void main() {
     }
   }
 
-  // ---- зубы: маска G, пиксели средней светлоты и низкой насыщенности ----
-  float tm = mk.g * uTeeth * uFace;
+  // ---- зубы: канал B (внутренность рта), светлые малонасыщенные пиксели ----
+  float tm = mk.b * uTeeth * uFace;
   if (tm > 0.001) {
     vec3 cv = rgb2ycc(col);
     float sat = clamp(length(vec2(cv.y - 0.5, cv.z - 0.5)) * 2.2, 0.0, 1.0);
@@ -150,6 +152,17 @@ void main() {
     float f = clamp(tm * max(0.0, 1.0 - sat * 1.8) * win, 0.0, 1.0) * 0.9;
     vec3 whiter = ycc2rgb(vec3(min(1.0, cv.x + 0.25 * f), mix(cv.y, 0.5, 0.5), mix(cv.z, 0.5, 0.5)));
     col = mix(col, whiter, f);
+  }
+
+  // ---- макияж губ: плотная помада с сохранением светотени + глянец ----
+  float lipM = mk.g * uLipAmount * uFace;
+  if (lipM > 0.001) {
+    float lipLuma = max(0.05, luma(uLipColor));
+    float shade = luma(src) / lipLuma;               // светотень губ переносится на помаду
+    vec3 lip = clamp(uLipColor * mix(1.0, shade, 0.85), 0.0, 1.0);
+    col = mix(col, lip, min(1.0, lipM * 1.1));
+    float gloss = smoothstep(0.62, 0.95, luma(src));
+    col += vec3(gloss * lipM * 0.25);
   }
 
   // ---- глаза: белки чуть ярче, радужка глубже ----
@@ -236,13 +249,16 @@ class MaskPainter {
     ctx.fillStyle = '#ff0000';
     path(FACE_OVAL, 0.965);
 
-    // G: внутренний контур губ (зубы); B: глазные щели
+    // G: губы — внешний контур (тинт); B: глазные щели + внутренность рта (зубы)
     ctx.filter = `blur(${(soft * 0.6).toFixed(1)}px)`;
     ctx.fillStyle = '#00ff00';
-    path(LIPS_INNER, 0.9);
+    path(LIPS_OUTER, 1.0);
     ctx.fillStyle = '#0000ff';
     path(EYE_L, 1.08);
     path(EYE_R, 1.08);
+    // зубы: тонкая зона, blur её съедает — рисуем почти без размытия
+    ctx.filter = 'blur(1px)';
+    path(LIPS_INNER, 1.05);
 
     // вырубаем из R всё, что не должно сглаживаться
     ctx.globalCompositeOperation = 'multiply';
@@ -253,6 +269,10 @@ class MaskPainter {
     path(EYE_R, 1.45);
     path(BROW_L, 1.3);
     path(BROW_R, 1.3);
+    // и вырубаем внутренность рта из G, чтобы тинт не красил зубы
+    ctx.filter = 'none';
+    ctx.fillStyle = '#ff00ff';
+    path(LIPS_INNER, 1.0);
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
@@ -439,6 +459,8 @@ class Renderer {
       prog.set1f('uBright', p.bright);
       prog.set1f('uTeeth', p.teeth);
       prog.set1f('uEyeWhite', p.eyeWhite);
+      prog.set3f('uLipColor', p.lipColor[0], p.lipColor[1], p.lipColor[2]);
+      prog.set1f('uLipAmount', p.lipAmount);
       prog.set3f('uIrisColor', p.irisColor[0], p.irisColor[1], p.irisColor[2]);
       prog.set1f('uIrisAmount', p.irisAmount);
     }, { mirror: o.mirror, flipY: 1 });
@@ -578,6 +600,7 @@ export class FXGL {
 
     const fx = o.fx;
     const iris = (fx.eyeColor && fx.eyeColor !== 'off') ? hex2rgb01(fx.eyeColor) : [0, 0, 0];
+    const lip = (fx.lipColor && fx.lipColor !== 'off') ? hex2rgb01(fx.lipColor) : [0.6, 0.1, 0.15];
     renderer.render({
       crop: [o.sx / o.vidW, o.sy / o.vidH, o.sw / o.vidW, o.sh / o.vidH],
       face: this.faceConf,
@@ -590,6 +613,8 @@ export class FXGL {
         bright: (fx.bright / 30) * 0.35,
         teeth: fx.teeth / 100,
         eyeWhite: (fx.eyeColor && fx.eyeColor !== 'off') ? 0.32 : 0.0,
+        lipColor: lip,
+        lipAmount: (fx.lipColor && fx.lipColor !== 'off') ? Math.min(0.95, fx.lipI / 100) : 0,
         irisColor: iris,
         irisAmount: (fx.eyeColor && fx.eyeColor !== 'off') ? Math.min(0.95, fx.eyeI / 100) : 0,
       },
